@@ -51,6 +51,7 @@ export const addClientModules = (
     addNamedModule(j, source, {
       importType,
       localName: v3ClientType,
+      isTypeReference: true,
       packageName: v3ClientPackageName,
     });
   }
@@ -59,6 +60,7 @@ export const addClientModules = (
     addNamedModule(j, source, {
       importType,
       importedName: v3ClientName,
+      isTypeReference: newExpressionCount === 0,
       localName: v2ClientName === v2ClientLocalName ? v3ClientName : v2ClientLocalName,
       packageName: v3ClientPackageName,
     });
@@ -126,6 +128,7 @@ export const addClientModules = (
       addNamedModule(j, source, {
         importType,
         localName: docClientType,
+        isTypeReference: true,
         packageName: "@aws-sdk/lib-dynamodb",
       });
     }
@@ -134,6 +137,7 @@ export const addClientModules = (
       addNamedModule(j, source, {
         importType,
         localName: DYNAMODB_DOCUMENT,
+        isTypeReference: docClientNewExpressionCount === 0,
         packageName: "@aws-sdk/lib-dynamodb",
       });
     }
