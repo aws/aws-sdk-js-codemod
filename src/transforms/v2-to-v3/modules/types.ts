@@ -16,6 +16,7 @@ export interface ImportSpecifierType {
 }
 
 export interface ModulesOptions extends ImportSpecifierType {
+  isTypeReference?: boolean;
   packageName: string;
 }
 

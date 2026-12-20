@@ -18,6 +18,7 @@ export const replaceAwsError = (
   const namedModuleParams = {
     importType,
     localName: v3AwsErrorName,
+    isTypeReference: true,
     packageName: "@smithy/smithy-client",
   };
 
