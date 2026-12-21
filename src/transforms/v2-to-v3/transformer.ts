@@ -6,6 +6,7 @@ import {
   addPromiseRemovalComments,
   getClientIdentifiersRecord,
   removePromiseCalls,
+  removeSendCalls,
   renameErrorCodeWithName,
   replaceAwsEndpoint,
   replaceAwsError,
@@ -114,6 +115,7 @@ const transformer = async (file: FileInfo, api: API) => {
     }
 
     removePromiseCalls(j, source, { ...v2Options, clientIdentifiers });
+    removeSendCalls(j, source, { ...v2Options, clientIdentifiers });
     addEmptyObjectForUndefined(j, source, clientIdentifiers);
     renameErrorCodeWithName(j, source, clientIdentifiers);
 
