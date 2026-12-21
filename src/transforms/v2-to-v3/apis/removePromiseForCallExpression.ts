@@ -1,6 +1,12 @@
 import { emitWarning } from "node:process";
 
-import type { ASTPath, CallExpression, JSCodeshift, MemberExpression } from "jscodeshift";
+import type {
+  ASTPath,
+  CallExpression,
+  Identifier,
+  JSCodeshift,
+  MemberExpression,
+} from "jscodeshift";
 
 export const removePromiseForCallExpression = (
   j: JSCodeshift,
@@ -23,12 +29,17 @@ export const removePromiseForCallExpression = (
     case "ObjectProperty":
     case "ReturnStatement":
     case "VariableDeclarator": {
-      const currentCalleeObject = (callExpression.value.callee as MemberExpression)
-        .object as CallExpression;
-      if (currentCalleeObject.arguments.length > 0) {
-        callExpression.value.arguments = currentCalleeObject.arguments;
+      const currentCalleeObject = (callExpression.value.callee as MemberExpression).object as
+        | CallExpression
+        | Identifier;
+      if (currentCalleeObject.type === "CallExpression") {
+        if (currentCalleeObject.arguments.length > 0) {
+          callExpression.value.arguments = currentCalleeObject.arguments;
+        }
+        callExpression.value.callee = currentCalleeObject.callee;
+      } else {
+        callExpression.replace(currentCalleeObject);
       }
-      callExpression.value.callee = currentCalleeObject.callee;
       break;
     }
     default: {
