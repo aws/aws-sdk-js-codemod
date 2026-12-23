@@ -10,6 +10,7 @@ export * from "./isS3CreatePresignedPostApiUsed";
 export * from "./isS3GetSignedUrlApiUsed";
 export * from "./isS3UploadApiUsed";
 export * from "./removePromiseCalls";
+export * from "./removeSendCalls";
 export * from "./renameErrorCodeWithName";
 export * from "./replaceAwsEndpoint";
 export * from "./replaceAwsError";
