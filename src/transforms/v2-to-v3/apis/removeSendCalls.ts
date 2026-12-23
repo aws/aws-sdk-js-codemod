@@ -10,7 +10,7 @@ export interface RemoveSendCallsOptions {
   clientIdentifiers: ClientIdentifier[];
 }
 
-import type { ASTPath, CallExpression } from "jscodeshift";
+import type { ASTPath, CallExpression, MemberExpression } from "jscodeshift";
 
 const removeSendIfNoArguments = (j: JSCodeshift, callExpression: ASTPath<CallExpression>) => {
   if (callExpression.value.arguments.length > 0) {
@@ -22,6 +22,44 @@ const removeSendIfNoArguments = (j: JSCodeshift, callExpression: ASTPath<CallExp
     return;
   }
   removeSendForCallExpression(j, callExpression);
+};
+
+const addNotSupportedSendComment = (j: JSCodeshift, callExpression: ASTPath<CallExpression>) => {
+  const comments = callExpression.node.comments || [];
+  comments.push(
+    j.commentLine(
+      " This `.send()` is chained on request event handlers, which v3 client API calls do not have."
+    )
+  );
+  comments.push(j.commentLine(" Please rewrite this call by hand, and remove this comment."));
+  callExpression.node.comments = comments;
+};
+
+// True when the call is client.api(...) followed by one or more .on(...) handlers.
+const isChainedOnRequestEvents = (
+  j: JSCodeshift,
+  callExpression: ASTPath<CallExpression>,
+  clientName: string
+): boolean => {
+  let object = (callExpression.value.callee as MemberExpression).object;
+  let sawEventHandler = false;
+  for (;;) {
+    if (object.type === "CallExpression") {
+      const callee = object.callee;
+      if (callee.type !== "MemberExpression" || callee.property.type !== "Identifier") {
+        return false;
+      }
+      if (callee.property.name === "on") {
+        sawEventHandler = true;
+        object = callee.object;
+        continue;
+      }
+      return (
+        sawEventHandler && j.Identifier.check(callee.object) && callee.object.name === clientName
+      );
+    }
+    return sawEventHandler && j.Identifier.check(object) && object.name === clientName;
+  }
 };
 
 // Removes .send() from client API calls, as v3 client API calls return a promise.
@@ -127,6 +165,43 @@ export const removeSendCalls = (
           .forEach((callExpression) => {
             removeSendForCallExpression(j, callExpression);
           });
+
+        // Add a comment for .send() chained on event handlers of a stored request.
+        source
+          .find(j.CallExpression, {
+            callee: {
+              type: "MemberExpression",
+              property: { type: "Identifier", name: "send" },
+            },
+          })
+          .forEach((callExpression) => {
+            if (
+              isChainedOnRequestEvents(
+                j,
+                callExpression,
+                (variableDeclarator.value.id as Identifier).name
+              )
+            ) {
+              addNotSupportedSendComment(j, callExpression);
+            }
+          });
+      });
+
+    // Add a comment for .send() chained on request event handlers, which have no v3 equivalent.
+    source
+      .find(j.CallExpression, {
+        callee: {
+          type: "MemberExpression",
+          property: { type: "Identifier", name: "send" },
+        },
+      })
+      .forEach((callExpression) => {
+        if (
+          j.Identifier.check(clientId) &&
+          isChainedOnRequestEvents(j, callExpression, clientId.name)
+        ) {
+          addNotSupportedSendComment(j, callExpression);
+        }
       });
   }
 };
