@@ -1,6 +1,6 @@
-import type { Collection, JSCodeshift } from "jscodeshift";
+import type { Collection, ImportSpecifier, JSCodeshift } from "jscodeshift";
 
-import { getImportDeclarations, getImportSpecifiers } from "../importModule";
+import { getImportDeclarations } from "../importModule";
 import { importSpecifierCompareFn } from "../importSpecifierCompareFn";
 import type { ModulesOptions } from "../types";
 
@@ -11,35 +11,52 @@ export const addNamedModule = (
 ) => {
   const { localName, importedName = localName, packageName } = options;
 
-  const importSpecifiers = getImportSpecifiers(j, source, packageName);
+  const declarations = getImportDeclarations(j, source, packageName).nodes();
+  let promoted: ImportSpecifier | undefined;
+  for (const declaration of declarations) {
+    const specifiers = declaration.specifiers ?? [];
+    const existing = specifiers.find(
+      (s): s is ImportSpecifier =>
+        j.ImportSpecifier.check(s) &&
+        s.imported.name === importedName &&
+        s.local?.name === localName
+    );
+    if (!existing) continue;
+    if (options.isTypeReference) return;
 
-  if (importSpecifiers.length > 0) {
-    // Return if the import specifier already exists.
-    if (
-      importSpecifiers.find(
-        (specifier) => specifier.importedName === importedName && specifier.localName === localName
-      )
-    ) {
-      return;
+    // Only promote the requested binding. Other names may have no runtime export.
+    if (declaration.importKind === "type") {
+      if (specifiers.length === 1) {
+        declaration.importKind = "value";
+        return;
+      }
+      // Move the original node so comments stay attached to the binding.
+      promoted = existing;
+      specifiers.splice(specifiers.indexOf(existing), 1);
+      break;
     }
+    if ("importKind" in existing && existing.importKind === "type") {
+      existing.importKind = "value";
+    }
+    return;
+  }
 
-    // Add named import to the first import declaration.
-    const firstImportDeclSpecifiers = getImportDeclarations(j, source, packageName).nodes()[0]
-      .specifiers;
-    if (firstImportDeclSpecifiers) {
-      firstImportDeclSpecifiers.push(
-        j.importSpecifier(j.identifier(importedName), j.identifier(localName))
-      );
-      firstImportDeclSpecifiers.sort(importSpecifierCompareFn);
-      return;
+  const specifier =
+    promoted ?? j.importSpecifier(j.identifier(importedName), j.identifier(localName));
+  const target = declarations.find(({ importKind, specifiers }) => {
+    if (importKind === "type") {
+      return options.isTypeReference && specifiers?.every((s) => j.ImportSpecifier.check(s));
     }
+    return !specifiers?.some((s) => j.ImportNamespaceSpecifier.check(s));
+  });
+  if (target?.specifiers) {
+    target.specifiers.push(specifier);
+    target.specifiers.sort(importSpecifierCompareFn);
+    return;
   }
 
   // Build a new import declaration.
-  const v3ImportDeclaration = j.importDeclaration(
-    [j.importSpecifier(j.identifier(importedName), j.identifier(localName))],
-    j.stringLiteral(packageName)
-  );
+  const v3ImportDeclaration = j.importDeclaration([specifier], j.stringLiteral(packageName));
 
   const v2importDeclarations = getImportDeclarations(j, source);
 
