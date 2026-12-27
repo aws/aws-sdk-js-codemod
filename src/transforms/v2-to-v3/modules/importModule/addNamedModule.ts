@@ -1,4 +1,4 @@
-import type { Collection, JSCodeshift } from "jscodeshift";
+import type { Collection, ImportSpecifier, JSCodeshift } from "jscodeshift";
 
 import { getImportDeclarations } from "../importModule";
 import { importSpecifierCompareFn } from "../importSpecifierCompareFn";
@@ -12,10 +12,11 @@ export const addNamedModule = (
   const { localName, importedName = localName, packageName } = options;
 
   const declarations = getImportDeclarations(j, source, packageName).nodes();
+  let promoted: ImportSpecifier | undefined;
   for (const declaration of declarations) {
     const specifiers = declaration.specifiers ?? [];
     const existing = specifiers.find(
-      (s) =>
+      (s): s is ImportSpecifier =>
         j.ImportSpecifier.check(s) &&
         s.imported.name === importedName &&
         s.local?.name === localName
@@ -29,6 +30,8 @@ export const addNamedModule = (
         declaration.importKind = "value";
         return;
       }
+      // Move the original node so comments stay attached to the binding.
+      promoted = existing;
       specifiers.splice(specifiers.indexOf(existing), 1);
       break;
     }
@@ -38,6 +41,8 @@ export const addNamedModule = (
     return;
   }
 
+  const specifier =
+    promoted ?? j.importSpecifier(j.identifier(importedName), j.identifier(localName));
   const target = declarations.find(({ importKind, specifiers }) => {
     if (importKind === "type") {
       return options.isTypeReference && specifiers?.every((s) => j.ImportSpecifier.check(s));
@@ -45,16 +50,13 @@ export const addNamedModule = (
     return !specifiers?.some((s) => j.ImportNamespaceSpecifier.check(s));
   });
   if (target?.specifiers) {
-    target.specifiers.push(j.importSpecifier(j.identifier(importedName), j.identifier(localName)));
+    target.specifiers.push(specifier);
     target.specifiers.sort(importSpecifierCompareFn);
     return;
   }
 
   // Build a new import declaration.
-  const v3ImportDeclaration = j.importDeclaration(
-    [j.importSpecifier(j.identifier(importedName), j.identifier(localName))],
-    j.stringLiteral(packageName)
-  );
+  const v3ImportDeclaration = j.importDeclaration([specifier], j.stringLiteral(packageName));
 
   const v2importDeclarations = getImportDeclarations(j, source);
 
